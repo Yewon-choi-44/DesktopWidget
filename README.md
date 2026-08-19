@@ -1,6 +1,3 @@
-물론입니다. 지금까지 만든 **PySide6 기반 Windows 바탕화면 일정·시간표 위젯 V1**을 기준으로, GitHub에 올려도 어색하지 않은 형태의 `README.md`로 작성하겠습니다.
-
-아래 내용을 그대로 `README.md`에 복붙하면 됩니다.
 
 ````markdown
 # 🖥️ Desktop Planner
