@@ -829,7 +829,3 @@ DataManager
     ↓
 JSON
 ````
-
-를 README에 명시했습니다. 이것은 향후 SQLite나 Google Calendar API로 확장할 때 설계 근거가 되기 때문에 단순한 사용 설명보다 중요한 부분입니다.
-
-**참고:** 위 README의 공식 문서 URL은 그대로 GitHub에 넣어도 됩니다.
