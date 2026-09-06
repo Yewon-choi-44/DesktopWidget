@@ -129,6 +129,87 @@ class Database:
             for row in cursor.fetchall()
         ]
 
+    def search_schedules(
+        self,
+        date,
+        keyword="",
+        category="all"
+    ):
+        """
+        특정 날짜의 일정을 검색한다.
+
+        date:
+            검색할 날짜
+
+        keyword:
+            제목 또는 메모에 포함된 검색어
+
+        category:
+            카테고리
+            all이면 전체 검색
+        """
+
+        cursor = self.connection.cursor()
+
+        sql = """
+            SELECT *
+            FROM schedules
+            WHERE date = ?
+        """
+
+        params = [date]
+
+        # -------------------------------
+        # 키워드 검색
+        # -------------------------------
+
+        if keyword:
+
+            sql += """
+                AND (
+                    title LIKE ?
+                    OR memo LIKE ?
+                )
+            """
+
+            search_keyword = f"%{keyword}%"
+
+            params.append(search_keyword)
+            params.append(search_keyword)
+
+        # -------------------------------
+        # 카테고리 필터
+        # -------------------------------
+
+        if category != "all":
+
+            sql += """
+                AND category = ?
+            """
+
+            params.append(category)
+
+        # -------------------------------
+        # 정렬
+        # -------------------------------
+
+        sql += """
+            ORDER BY start_time
+        """
+
+        cursor.execute(
+            sql,
+            params
+        )
+
+        return [
+            dict(row)
+            for row in cursor.fetchall()
+        ]
+        
+
+   
+
     def get_schedule(
         self,
         schedule_id
