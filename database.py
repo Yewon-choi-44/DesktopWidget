@@ -1,17 +1,17 @@
 import sqlite3
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, date
 
 
 class Database:
     """
     SQLite 데이터베이스를 관리하는 클래스
 
-    역할:
-    - 데이터베이스 연결
-    - 테이블 생성
-    - 일정 CRUD
-    - 시간표 CRUD
+    관리 대상:
+    1. 일반 일정
+    2. 반복 일정 규칙
+    3. 반복 일정의 날짜별 완료 상태
+    4. 시간표
     """
 
     def __init__(self):
@@ -21,33 +21,34 @@ class Database:
 
         # 데이터 폴더
         self.data_dir = self.base_dir / "data"
-
-        # data 폴더가 없으면 생성
         self.data_dir.mkdir(exist_ok=True)
 
-        # SQLite 데이터베이스 파일
+        # SQLite DB 파일
         self.db_path = self.data_dir / "planner.db"
 
-        # 데이터베이스 연결
+        # SQLite 연결
         self.connection = sqlite3.connect(
             self.db_path
         )
 
-        # 결과를 dictionary처럼 사용할 수 있도록 설정
+        # 각 행을 dictionary처럼 사용
         self.connection.row_factory = sqlite3.Row
 
         # 테이블 생성
         self.create_tables()
 
     # =================================================
-    # 데이터베이스 초기화
+    # 테이블 생성
     # =================================================
 
     def create_tables(self):
 
         cursor = self.connection.cursor()
 
-        # 일정 테이블
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
+
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS schedules (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,7 +75,73 @@ class Database:
             )
         """)
 
-        # 시간표 테이블
+        # -------------------------------------------------
+        # 반복 일정 규칙
+        # -------------------------------------------------
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS recurring_schedules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                title TEXT NOT NULL,
+
+                start_date TEXT NOT NULL,
+
+                end_date TEXT,
+
+                start_time TEXT NOT NULL,
+
+                end_time TEXT NOT NULL,
+
+                category TEXT NOT NULL DEFAULT 'etc',
+
+                priority INTEGER NOT NULL DEFAULT 2,
+
+                memo TEXT DEFAULT '',
+
+                frequency TEXT NOT NULL,
+
+                weekdays TEXT NOT NULL,
+
+                enabled INTEGER NOT NULL DEFAULT 1,
+
+                created_at TEXT NOT NULL,
+
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+        # -------------------------------------------------
+        # 반복 일정의 날짜별 상태
+        # -------------------------------------------------
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS recurring_exceptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                recurring_id INTEGER NOT NULL,
+
+                occurrence_date TEXT NOT NULL,
+
+                completed INTEGER NOT NULL DEFAULT 0,
+
+                UNIQUE (
+                    recurring_id,
+                    occurrence_date
+                ),
+
+                FOREIGN KEY (
+                    recurring_id
+                )
+                REFERENCES recurring_schedules(id)
+                ON DELETE CASCADE
+            )
+        """)
+
+        # -------------------------------------------------
+        # 시간표
+        # -------------------------------------------------
+
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS timetable (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,7 +159,7 @@ class Database:
         self.connection.commit()
 
     # =================================================
-    # 일정 조회
+    # 일반 일정
     # =================================================
 
     def get_all_schedules(self):
@@ -129,87 +196,6 @@ class Database:
             for row in cursor.fetchall()
         ]
 
-    def search_schedules(
-        self,
-        date,
-        keyword="",
-        category="all"
-    ):
-        """
-        특정 날짜의 일정을 검색한다.
-
-        date:
-            검색할 날짜
-
-        keyword:
-            제목 또는 메모에 포함된 검색어
-
-        category:
-            카테고리
-            all이면 전체 검색
-        """
-
-        cursor = self.connection.cursor()
-
-        sql = """
-            SELECT *
-            FROM schedules
-            WHERE date = ?
-        """
-
-        params = [date]
-
-        # -------------------------------
-        # 키워드 검색
-        # -------------------------------
-
-        if keyword:
-
-            sql += """
-                AND (
-                    title LIKE ?
-                    OR memo LIKE ?
-                )
-            """
-
-            search_keyword = f"%{keyword}%"
-
-            params.append(search_keyword)
-            params.append(search_keyword)
-
-        # -------------------------------
-        # 카테고리 필터
-        # -------------------------------
-
-        if category != "all":
-
-            sql += """
-                AND category = ?
-            """
-
-            params.append(category)
-
-        # -------------------------------
-        # 정렬
-        # -------------------------------
-
-        sql += """
-            ORDER BY start_time
-        """
-
-        cursor.execute(
-            sql,
-            params
-        )
-
-        return [
-            dict(row)
-            for row in cursor.fetchall()
-        ]
-        
-
-   
-
     def get_schedule(
         self,
         schedule_id
@@ -230,10 +216,6 @@ class Database:
 
         return dict(row)
 
-    # =================================================
-    # 일정 추가
-    # =================================================
-
     def add_schedule(
         self,
         title,
@@ -242,7 +224,8 @@ class Database:
         end_time,
         category="etc",
         priority=2,
-        memo=""
+        memo="",
+        completed=0
     ):
 
         now = datetime.now().isoformat(
@@ -264,7 +247,7 @@ class Database:
                 created_at,
                 updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             title,
             date,
@@ -273,6 +256,7 @@ class Database:
             category,
             priority,
             memo,
+            completed,
             now,
             now
         ))
@@ -280,10 +264,6 @@ class Database:
         self.connection.commit()
 
         return cursor.lastrowid
-
-    # =================================================
-    # 일정 수정
-    # =================================================
 
     def update_schedule(
         self,
@@ -332,10 +312,6 @@ class Database:
 
         self.connection.commit()
 
-    # =================================================
-    # 일정 삭제
-    # =================================================
-
     def delete_schedule(
         self,
         schedule_id
@@ -350,15 +326,15 @@ class Database:
 
         self.connection.commit()
 
-    # =================================================
-    # 일정 완료 상태 변경
-    # =================================================
-
     def set_schedule_completed(
         self,
         schedule_id,
         completed
     ):
+
+        now = datetime.now().isoformat(
+            timespec="seconds"
+        )
 
         cursor = self.connection.cursor()
 
@@ -370,16 +346,496 @@ class Database:
             WHERE id = ?
         """, (
             completed,
-            datetime.now().isoformat(
-                timespec="seconds"
-            ),
+            now,
             schedule_id
         ))
 
         self.connection.commit()
 
     # =================================================
-    # 시간표 조회
+    # 반복 일정
+    # =================================================
+
+    def get_all_recurring_schedules(self):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            SELECT *
+            FROM recurring_schedules
+            ORDER BY start_date, start_time
+        """)
+
+        return [
+            dict(row)
+            for row in cursor.fetchall()
+        ]
+
+    def get_recurring_schedule(
+        self,
+        recurring_id
+    ):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            SELECT *
+            FROM recurring_schedules
+            WHERE id = ?
+        """, (recurring_id,))
+
+        row = cursor.fetchone()
+
+        if row is None:
+            return None
+
+        return dict(row)
+
+    def add_recurring_schedule(
+        self,
+        title,
+        start_date,
+        end_date,
+        start_time,
+        end_time,
+        category,
+        priority,
+        memo,
+        frequency,
+        weekdays
+    ):
+
+        now = datetime.now().isoformat(
+            timespec="seconds"
+        )
+
+        # 요일 목록을 "0,2,4" 형태의 문자열로 저장
+        weekdays_text = ",".join(
+            str(day)
+            for day in weekdays
+        )
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            INSERT INTO recurring_schedules (
+                title,
+                start_date,
+                end_date,
+                start_time,
+                end_time,
+                category,
+                priority,
+                memo,
+                frequency,
+                weekdays,
+                enabled,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        """, (
+            title,
+            start_date,
+            end_date,
+            start_time,
+            end_time,
+            category,
+            priority,
+            memo,
+            frequency,
+            weekdays_text,
+            now,
+            now
+        ))
+
+        self.connection.commit()
+
+        return cursor.lastrowid
+
+    def update_recurring_schedule(
+        self,
+        recurring_id,
+        title,
+        start_date,
+        end_date,
+        start_time,
+        end_time,
+        category,
+        priority,
+        memo,
+        frequency,
+        weekdays
+    ):
+
+        now = datetime.now().isoformat(
+            timespec="seconds"
+        )
+
+        weekdays_text = ",".join(
+            str(day)
+            for day in weekdays
+        )
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            UPDATE recurring_schedules
+            SET
+                title = ?,
+                start_date = ?,
+                end_date = ?,
+                start_time = ?,
+                end_time = ?,
+                category = ?,
+                priority = ?,
+                memo = ?,
+                frequency = ?,
+                weekdays = ?,
+                updated_at = ?
+            WHERE id = ?
+        """, (
+            title,
+            start_date,
+            end_date,
+            start_time,
+            end_time,
+            category,
+            priority,
+            memo,
+            frequency,
+            weekdays_text,
+            now,
+            recurring_id
+        ))
+
+        self.connection.commit()
+
+    def delete_recurring_schedule(
+        self,
+        recurring_id
+    ):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            DELETE FROM recurring_schedules
+            WHERE id = ?
+        """, (recurring_id,))
+
+        self.connection.commit()
+
+    # =================================================
+    # 반복 일정의 특정 날짜 발생 여부
+    # =================================================
+
+    def is_recurring_on_date(
+        self,
+        recurring,
+        occurrence_date
+    ):
+
+        target = date.fromisoformat(
+            occurrence_date
+        )
+
+        start_date = date.fromisoformat(
+            recurring["start_date"]
+        )
+
+        if target < start_date:
+            return False
+
+        if recurring["end_date"]:
+
+            end_date = date.fromisoformat(
+                recurring["end_date"]
+            )
+
+            if target > end_date:
+                return False
+
+        if not recurring["enabled"]:
+            return False
+
+        weekdays = {
+            int(value)
+            for value in recurring["weekdays"].split(",")
+            if value != ""
+        }
+
+        # Python weekday:
+        # 월요일 = 0
+        # 일요일 = 6
+        if target.weekday() not in weekdays:
+            return False
+
+        if recurring["frequency"] == "daily":
+            return True
+
+        if recurring["frequency"] == "weekly":
+
+            weekdays = {
+                int(value)
+                for value in recurring["weekdays"].split(",")
+                if value != ""
+            }
+
+            if target.weekday() not in weekdays:
+                return False
+
+            return True
+
+        return False
+
+    # =================================================
+    # 반복 일정 완료 상태
+    # =================================================
+
+    def get_recurring_completed(
+        self,
+        recurring_id,
+        occurrence_date
+    ):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            SELECT completed
+            FROM recurring_exceptions
+            WHERE recurring_id = ?
+            AND occurrence_date = ?
+        """, (
+            recurring_id,
+            occurrence_date
+        ))
+
+        row = cursor.fetchone()
+
+        if row is None:
+            return 0
+
+        return int(
+            row["completed"]
+        )
+
+    def set_recurring_completed(
+        self,
+        recurring_id,
+        occurrence_date,
+        completed
+    ):
+
+        cursor = self.connection.cursor()
+
+        cursor.execute("""
+            INSERT INTO recurring_exceptions (
+                recurring_id,
+                occurrence_date,
+                completed
+            )
+            VALUES (?, ?, ?)
+
+            ON CONFLICT(
+                recurring_id,
+                occurrence_date
+            )
+            DO UPDATE SET
+                completed = excluded.completed
+        """, (
+            recurring_id,
+            occurrence_date,
+            completed
+        ))
+
+        self.connection.commit()
+
+    # =================================================
+    # 날짜 기준 전체 일정 검색
+    # =================================================
+
+    def search_schedules(
+        self,
+        date,
+        keyword="",
+        category="all"
+    ):
+
+        results = []
+
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
+
+        schedules = self.get_schedules_by_date(
+            date
+        )
+
+        for schedule in schedules:
+
+            if keyword:
+
+                keyword_lower = keyword.lower()
+
+                if (
+                    keyword_lower
+                    not in schedule["title"].lower()
+                    and
+                    keyword_lower
+                    not in schedule["memo"].lower()
+                ):
+                    continue
+
+            if (
+                category != "all"
+                and schedule["category"] != category
+            ):
+                continue
+
+            item = dict(schedule)
+
+            item["source"] = "schedule"
+
+            results.append(item)
+
+        # -------------------------------------------------
+        # 반복 일정
+        # -------------------------------------------------
+
+        recurring_schedules = (
+            self.get_all_recurring_schedules()
+        )
+
+        for recurring in recurring_schedules:
+
+            if not self.is_recurring_on_date(
+                recurring,
+                date
+            ):
+                continue
+
+            if keyword:
+
+                keyword_lower = keyword.lower()
+
+                if (
+                    keyword_lower
+                    not in recurring["title"].lower()
+                    and
+                    keyword_lower
+                    not in recurring["memo"].lower()
+                ):
+                    continue
+
+            if (
+                category != "all"
+                and recurring["category"] != category
+            ):
+                continue
+
+            item = dict(recurring)
+
+            item["source"] = "recurring"
+
+            item["occurrence_date"] = date
+
+            item["completed"] = (
+                self.get_recurring_completed(
+                    recurring["id"],
+                    date
+                )
+            )
+
+            # 일반 일정과 UI에서 같은 필드명 사용
+            item["date"] = date
+            item["start_time"] = recurring["start_time"]
+            item["end_time"] = recurring["end_time"]
+
+            results.append(item)
+
+        # -------------------------------------------------
+        # 시간순 정렬
+        # -------------------------------------------------
+
+        results.sort(
+            key=lambda x: x["start_time"]
+        )
+
+        return results
+
+    # =================================================
+    # 일정이 존재하는 날짜
+    # =================================================
+
+    def get_schedule_dates_for_month(
+        self,
+        year,
+        month
+    ):
+
+        result = set()
+
+        # 일반 일정
+        for schedule in self.get_all_schedules():
+
+            schedule_date = date.fromisoformat(
+                schedule["date"]
+            )
+
+            if (
+                schedule_date.year == year
+                and schedule_date.month == month
+            ):
+
+                result.add(
+                    schedule["date"]
+                )
+
+        # 반복 일정
+        recurring_schedules = (
+            self.get_all_recurring_schedules()
+        )
+
+        # 해당 월의 날짜를 순회
+        from calendar import monthrange
+
+        days_in_month = monthrange(
+            year,
+            month
+        )[1]
+
+        for day_number in range(
+            1,
+            days_in_month + 1
+        ):
+
+            current = date(
+                year,
+                month,
+                day_number
+            )
+
+            current_string = (
+                current.isoformat()
+            )
+
+            for recurring in recurring_schedules:
+
+                if self.is_recurring_on_date(
+                    recurring,
+                    current_string
+                ):
+
+                    result.add(
+                        current_string
+                    )
+
+                    break
+
+        return result
+
+    # =================================================
+    # 시간표
     # =================================================
 
     def get_all_timetable(self):
@@ -406,10 +862,6 @@ class Database:
             dict(row)
             for row in cursor.fetchall()
         ]
-
-    # =================================================
-    # 시간표 추가
-    # =================================================
 
     def add_timetable(
         self,
@@ -440,10 +892,6 @@ class Database:
 
         return cursor.lastrowid
 
-    # =================================================
-    # 시간표 수정
-    # =================================================
-
     def update_timetable(
         self,
         timetable_id,
@@ -473,10 +921,6 @@ class Database:
 
         self.connection.commit()
 
-    # =================================================
-    # 시간표 삭제
-    # =================================================
-
     def delete_timetable(
         self,
         timetable_id
@@ -498,4 +942,5 @@ class Database:
     def close(self):
 
         if self.connection:
+
             self.connection.close()
