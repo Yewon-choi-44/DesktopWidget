@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QSpinBox,
     QCheckBox,
+    QGroupBox,
 )
 
 from database import Database
@@ -61,33 +62,74 @@ class ScheduleDialog(QDialog):
 
         self.schedule = schedule
 
-        if schedule:
-            self.setWindowTitle("일정 수정")
-        else:
-            self.setWindowTitle("일정 추가")
+        # -------------------------------------------------
+        # 창 제목
+        # -------------------------------------------------
 
-        self.setFixedWidth(400)
+        if schedule:
+
+            if schedule.get("source") == "recurring":
+
+                self.setWindowTitle(
+                    "반복 일정 수정"
+                )
+
+            else:
+
+                self.setWindowTitle(
+                    "일정 수정"
+                )
+
+        else:
+
+            self.setWindowTitle(
+                "일정 추가"
+            )
+
+        self.setFixedWidth(440)
 
         layout = QVBoxLayout(self)
 
-        # ---------------------------------------------
+        # =================================================
         # 날짜
-        # ---------------------------------------------
+        # =================================================
 
-        layout.addWidget(QLabel("날짜"))
+        layout.addWidget(
+            QLabel("시작 날짜")
+        )
 
         self.date_edit = QDateEdit()
 
-        self.date_edit.setCalendarPopup(True)
+        self.date_edit.setCalendarPopup(
+            True
+        )
 
         if schedule:
 
-            self.date_edit.setDate(
-                QDate.fromString(
-                    schedule["date"],
-                    "yyyy-MM-dd"
+            date_string = schedule.get(
+                "start_date",
+                schedule.get(
+                    "date",
+                    ""
                 )
             )
+
+            date = QDate.fromString(
+                date_string,
+                "yyyy-MM-dd"
+            )
+
+            if date.isValid():
+
+                self.date_edit.setDate(
+                    date
+                )
+
+            else:
+
+                self.date_edit.setDate(
+                    QDate.currentDate()
+                )
 
         elif selected_date:
 
@@ -105,9 +147,9 @@ class ScheduleDialog(QDialog):
             self.date_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 시작 시간
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("시작 시간")
@@ -121,12 +163,24 @@ class ScheduleDialog(QDialog):
 
         if schedule:
 
-            self.start_time_edit.setTime(
-                QTime.fromString(
-                    schedule["start_time"],
-                    "HH:mm"
+            start_time = schedule.get(
+                "start_time",
+                schedule.get(
+                    "time",
+                    "00:00"
                 )
             )
+
+            start_time_value = QTime.fromString(
+                start_time,
+                "HH:mm"
+            )
+
+            if start_time_value.isValid():
+
+                self.start_time_edit.setTime(
+                    start_time_value
+                )
 
         else:
 
@@ -138,9 +192,9 @@ class ScheduleDialog(QDialog):
             self.start_time_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 종료 시간
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("종료 시간")
@@ -154,12 +208,21 @@ class ScheduleDialog(QDialog):
 
         if schedule:
 
-            self.end_time_edit.setTime(
-                QTime.fromString(
-                    schedule["end_time"],
-                    "HH:mm"
-                )
+            end_time = schedule.get(
+                "end_time",
+                "01:00"
             )
+
+            end_time_value = QTime.fromString(
+                end_time,
+                "HH:mm"
+            )
+
+            if end_time_value.isValid():
+
+                self.end_time_edit.setTime(
+                    end_time_value
+                )
 
         else:
 
@@ -173,9 +236,9 @@ class ScheduleDialog(QDialog):
             self.end_time_edit
         )
 
-        # ---------------------------------------------
-        # 제목
-        # ---------------------------------------------
+        # =================================================
+        # 일정 제목
+        # =================================================
 
         layout.addWidget(
             QLabel("일정")
@@ -190,16 +253,19 @@ class ScheduleDialog(QDialog):
         if schedule:
 
             self.title_edit.setText(
-                schedule["title"]
+                schedule.get(
+                    "title",
+                    ""
+                )
             )
 
         layout.addWidget(
             self.title_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 카테고리
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("카테고리")
@@ -234,8 +300,13 @@ class ScheduleDialog(QDialog):
 
         if schedule:
 
-            index = self.category_combo.findData(
-                schedule["category"]
+            index = (
+                self.category_combo.findData(
+                    schedule.get(
+                        "category",
+                        "etc"
+                    )
+                )
             )
 
             if index >= 0:
@@ -248,9 +319,9 @@ class ScheduleDialog(QDialog):
             self.category_combo
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 우선순위
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("우선순위")
@@ -264,18 +335,25 @@ class ScheduleDialog(QDialog):
         )
 
         self.priority_spin.setValue(
-            schedule["priority"]
+            schedule.get(
+                "priority",
+                2
+            )
             if schedule
             else 2
+        )
+
+        self.priority_spin.setSuffix(
+            "  (1 낮음 / 2 보통 / 3 높음)"
         )
 
         layout.addWidget(
             self.priority_spin
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 메모
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("메모")
@@ -284,40 +362,285 @@ class ScheduleDialog(QDialog):
         self.memo_edit = QTextEdit()
 
         self.memo_edit.setPlaceholderText(
-            "일정에 대한 메모를 입력하세요."
+            "일정에 대한 메모"
         )
 
         if schedule:
 
             self.memo_edit.setPlainText(
-                schedule["memo"]
+                schedule.get(
+                    "memo",
+                    ""
+                )
             )
 
         layout.addWidget(
             self.memo_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 완료 여부
-        # ---------------------------------------------
+        # =================================================
 
         self.completed_check = QCheckBox(
             "완료된 일정"
         )
 
-        if schedule:
+        # 반복 일정은 날짜별 완료 상태를 사용하므로
+        # Dialog의 전체 완료 체크는 사용하지 않는다.
+        if (
+            schedule
+            and schedule.get("source") != "recurring"
+        ):
 
             self.completed_check.setChecked(
-                bool(schedule["completed"])
+                bool(
+                    schedule.get(
+                        "completed",
+                        0
+                    )
+                )
             )
 
         layout.addWidget(
             self.completed_check
         )
 
-        # ---------------------------------------------
+        # =================================================
+        # 반복 일정 GroupBox
+        # =================================================
+
+        self.recurrence_group = QGroupBox(
+            "반복 일정"
+        )
+
+        # GroupBox 자체를 체크 가능하게 만든다.
+        self.recurrence_group.setCheckable(
+            True
+        )
+
+        # 기본값: 일반 일정
+        self.recurrence_group.setChecked(
+            False
+        )
+
+        recurrence_layout = QVBoxLayout(
+            self.recurrence_group
+        )
+
+        # -------------------------------------------------
+        # 반복 주기
+        # -------------------------------------------------
+
+        frequency_layout = QHBoxLayout()
+
+        frequency_layout.addWidget(
+            QLabel("반복 주기")
+        )
+
+        self.frequency_combo = QComboBox()
+
+        self.frequency_combo.addItem(
+            "매일",
+            "daily"
+        )
+
+        self.frequency_combo.addItem(
+            "매주",
+            "weekly"
+        )
+
+        frequency_layout.addWidget(
+            self.frequency_combo
+        )
+
+        recurrence_layout.addLayout(
+            frequency_layout
+        )
+
+        # -------------------------------------------------
+        # 반복 요일
+        # -------------------------------------------------
+
+        recurrence_layout.addWidget(
+            QLabel("반복 요일")
+        )
+
+        weekday_layout = QHBoxLayout()
+
+        self.weekday_checks = []
+
+        weekdays = [
+            ("월", 0),
+            ("화", 1),
+            ("수", 2),
+            ("목", 3),
+            ("금", 4),
+            ("토", 5),
+            ("일", 6),
+        ]
+
+        for name, day_number in weekdays:
+
+            checkbox = QCheckBox(
+                name
+            )
+
+            # Python의 datetime.weekday()와 동일하게
+            # 월요일=0, 일요일=6을 사용한다.
+            checkbox.day_number = (
+                day_number
+            )
+
+            self.weekday_checks.append(
+                checkbox
+            )
+
+            weekday_layout.addWidget(
+                checkbox
+            )
+
+        recurrence_layout.addLayout(
+            weekday_layout
+        )
+
+        # -------------------------------------------------
+        # 종료 날짜
+        # -------------------------------------------------
+
+        self.end_date_label = QLabel(
+            "종료 날짜"
+        )
+
+        recurrence_layout.addWidget(
+            self.end_date_label
+        )
+
+        self.end_date_edit = QDateEdit()
+
+        self.end_date_edit.setCalendarPopup(
+            True
+        )
+
+        self.end_date_edit.setDate(
+            QDate.currentDate().addMonths(3)
+        )
+
+        recurrence_layout.addWidget(
+            self.end_date_edit
+        )
+
+        self.no_end_date_check = QCheckBox(
+            "종료 날짜 없음"
+        )
+
+        recurrence_layout.addWidget(
+            self.no_end_date_check
+        )
+
+        # GroupBox를 메인 Layout에 추가
+        layout.addWidget(
+            self.recurrence_group
+        )
+
+        # =================================================
+        # 기존 반복 일정 데이터 로드
+        # =================================================
+
+        if (
+            schedule
+            and schedule.get("source") == "recurring"
+        ):
+
+            # 반복 일정이므로 GroupBox 체크
+            self.recurrence_group.setChecked(
+                True
+            )
+
+            # 종료 날짜
+            if schedule.get("end_date"):
+
+                self.no_end_date_check.setChecked(
+                    False
+                )
+
+                end_date = QDate.fromString(
+                    schedule["end_date"],
+                    "yyyy-MM-dd"
+                )
+
+                if end_date.isValid():
+
+                    self.end_date_edit.setDate(
+                        end_date
+                    )
+
+            else:
+
+                self.no_end_date_check.setChecked(
+                    True
+                )
+
+            # 반복 주기
+            index = (
+                self.frequency_combo.findData(
+                    schedule.get(
+                        "frequency",
+                        "weekly"
+                    )
+                )
+            )
+
+            if index >= 0:
+
+                self.frequency_combo.setCurrentIndex(
+                    index
+                )
+
+            # 반복 요일
+            stored_days = {
+                int(value)
+                for value in schedule.get(
+                    "weekdays",
+                    ""
+                ).split(",")
+                if value != ""
+            }
+
+            for checkbox in self.weekday_checks:
+
+                checkbox.setChecked(
+                    checkbox.day_number
+                    in stored_days
+                )
+
+        # =================================================
+        # 반복 UI 이벤트 연결
+        # =================================================
+
+        self.recurrence_group.toggled.connect(
+            self.update_recurrence_ui
+        )
+
+        self.no_end_date_check.toggled.connect(
+            self.update_end_date_state
+        )
+
+        self.frequency_combo.currentIndexChanged.connect(
+            self.update_frequency_state
+        )
+
+        # =================================================
+        # 초기 UI 상태 반영
+        # =================================================
+
+        self.update_recurrence_ui(
+            self.recurrence_group.isChecked()
+        )
+
+        # =================================================
         # 버튼
-        # ---------------------------------------------
+        # =================================================
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok |
@@ -336,9 +659,108 @@ class ScheduleDialog(QDialog):
             buttons
         )
 
+    # =================================================
+    # 반복 UI 전체 상태
+    # =================================================
+
+    def update_recurrence_ui(
+        self,
+        enabled
+    ):
+
+        # GroupBox 자체는 체크 가능해야 한다.
+        # QGroupBox의 checked 상태에 따라
+        # 내부 위젯이 자동 활성/비활성된다.
+
+        self.frequency_combo.setEnabled(
+            enabled
+        )
+
+        self.no_end_date_check.setEnabled(
+            enabled
+        )
+
+        self.end_date_label.setEnabled(
+            enabled
+        )
+
+        self.end_date_edit.setEnabled(
+            enabled
+            and not self.no_end_date_check.isChecked()
+        )
+
+        for checkbox in self.weekday_checks:
+
+            checkbox.setEnabled(
+                enabled
+            )
+
+        # 반복 일정에서는 특정 날짜의 완료 여부를
+        # 별도의 recurring_exceptions 테이블에서
+        # 관리하므로 Dialog의 완료 체크는 비활성화한다.
+        self.completed_check.setEnabled(
+            not enabled
+        )
+
+        self.update_frequency_state()
+
+    # =================================================
+    # 종료 날짜 상태
+    # =================================================
+
+    def update_end_date_state(
+        self,
+        checked
+    ):
+
+        enabled = (
+            self.recurrence_group.isChecked()
+        )
+
+        self.end_date_edit.setEnabled(
+            enabled
+            and not checked
+        )
+
+    # =================================================
+    # 반복 주기 상태
+    # =================================================
+
+    def update_frequency_state(
+        self,
+        index=None
+    ):
+
+        enabled = (
+            self.recurrence_group.isChecked()
+        )
+
+        is_weekly = (
+            self.frequency_combo.currentData()
+            == "weekly"
+        )
+
+        # 매일 반복에서는 요일을 선택할 필요가 없다.
+        for checkbox in self.weekday_checks:
+
+            checkbox.setEnabled(
+                enabled
+                and is_weekly
+            )
+
+    # =================================================
+    # 입력값 검증
+    # =================================================
+
     def validate(self):
 
-        title = self.title_edit.text().strip()
+        # -------------------------------------------------
+        # 제목
+        # -------------------------------------------------
+
+        title = (
+            self.title_edit.text().strip()
+        )
 
         if not title:
 
@@ -350,10 +772,19 @@ class ScheduleDialog(QDialog):
 
             return
 
-        start = self.start_time_edit.time()
-        end = self.end_time_edit.time()
+        # -------------------------------------------------
+        # 시간
+        # -------------------------------------------------
 
-        if end <= start:
+        start_time = (
+            self.start_time_edit.time()
+        )
+
+        end_time = (
+            self.end_time_edit.time()
+        )
+
+        if end_time <= start_time:
 
             QMessageBox.warning(
                 self,
@@ -363,35 +794,143 @@ class ScheduleDialog(QDialog):
 
             return
 
+        # -------------------------------------------------
+        # 반복 일정
+        # -------------------------------------------------
+
+        if self.recurrence_group.isChecked():
+
+            frequency = (
+                self.frequency_combo.currentData()
+            )
+
+            # 매주 반복일 때만 요일 검사
+            if frequency == "weekly":
+
+                selected_days = [
+                    checkbox
+                    for checkbox in self.weekday_checks
+                    if checkbox.isChecked()
+                ]
+
+                if not selected_days:
+
+                    QMessageBox.warning(
+                        self,
+                        "입력 오류",
+                        "반복할 요일을 하나 이상 선택하세요."
+                    )
+
+                    return
+
+            # 종료 날짜 검사
+            if not self.no_end_date_check.isChecked():
+
+                start_date = (
+                    self.date_edit.date()
+                )
+
+                end_date = (
+                    self.end_date_edit.date()
+                )
+
+                if end_date < start_date:
+
+                    QMessageBox.warning(
+                        self,
+                        "날짜 오류",
+                        "종료 날짜는 시작 날짜보다 빠를 수 없습니다."
+                    )
+
+                    return
+
         self.accept()
+
+    # =================================================
+    # 데이터 반환
+    # =================================================
 
     def get_data(self):
 
-        return {
-            "title": self.title_edit.text().strip(),
+        is_recurring = (
+            self.recurrence_group.isChecked()
+        )
 
-            "date": self.date_edit.date().toString(
-                "yyyy-MM-dd"
+        data = {
+            "is_recurring": is_recurring,
+
+            "title": (
+                self.title_edit.text().strip()
             ),
 
-            "start_time": self.start_time_edit.time().toString(
-                "HH:mm"
+            "start_date": (
+                self.date_edit.date().toString(
+                    "yyyy-MM-dd"
+                )
             ),
 
-            "end_time": self.end_time_edit.time().toString(
-                "HH:mm"
+            "start_time": (
+                self.start_time_edit.time().toString(
+                    "HH:mm"
+                )
             ),
 
-            "category": self.category_combo.currentData(),
+            "end_time": (
+                self.end_time_edit.time().toString(
+                    "HH:mm"
+                )
+            ),
 
-            "priority": self.priority_spin.value(),
+            "category": (
+                self.category_combo.currentData()
+            ),
 
-            "memo": self.memo_edit.toPlainText().strip(),
+            "priority": (
+                self.priority_spin.value()
+            ),
+
+            "memo": (
+                self.memo_edit.toPlainText().strip()
+            ),
 
             "completed": int(
                 self.completed_check.isChecked()
             ),
         }
+
+        # 반복 일정인 경우만 반복 정보 추가
+        if is_recurring:
+
+            data["frequency"] = (
+                self.frequency_combo.currentData()
+            )
+
+            # 매일 반복은 요일 목록이 필요 없다.
+            if data["frequency"] == "daily":
+
+                data["weekdays"] = []
+
+            else:
+
+                data["weekdays"] = [
+                    checkbox.day_number
+                    for checkbox in self.weekday_checks
+                    if checkbox.isChecked()
+                ]
+
+            if self.no_end_date_check.isChecked():
+
+                data["end_date"] = None
+
+            else:
+
+                data["end_date"] = (
+                    self.end_date_edit.date().toString(
+                        "yyyy-MM-dd"
+                    )
+                )
+
+        return data
 
 
 # =====================================================
@@ -411,17 +950,24 @@ class TimetableDialog(QDialog):
         self.timetable = timetable
 
         if timetable:
-            self.setWindowTitle("시간표 수정")
+
+            self.setWindowTitle(
+                "시간표 수정"
+            )
+
         else:
-            self.setWindowTitle("시간표 추가")
+
+            self.setWindowTitle(
+                "시간표 추가"
+            )
 
         self.setFixedWidth(360)
 
         layout = QVBoxLayout(self)
 
-        # ---------------------------------------------
+        # =================================================
         # 요일
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("요일")
@@ -441,8 +987,10 @@ class TimetableDialog(QDialog):
 
         if timetable:
 
-            index = self.day_combo.findText(
-                timetable["day"]
+            index = (
+                self.day_combo.findText(
+                    timetable["day"]
+                )
             )
 
             if index >= 0:
@@ -455,9 +1003,9 @@ class TimetableDialog(QDialog):
             self.day_combo
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 시작 시간
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("시작 시간")
@@ -488,9 +1036,9 @@ class TimetableDialog(QDialog):
             self.start_time_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 종료 시간
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("종료 시간")
@@ -523,9 +1071,9 @@ class TimetableDialog(QDialog):
             self.end_time_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 과목 / 활동
-        # ---------------------------------------------
+        # =================================================
 
         layout.addWidget(
             QLabel("과목 / 활동")
@@ -547,9 +1095,9 @@ class TimetableDialog(QDialog):
             self.title_edit
         )
 
-        # ---------------------------------------------
+        # =================================================
         # 버튼
-        # ---------------------------------------------
+        # =================================================
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok |
@@ -568,9 +1116,15 @@ class TimetableDialog(QDialog):
             buttons
         )
 
+    # =================================================
+    # 검증
+    # =================================================
+
     def validate(self):
 
-        title = self.title_edit.text().strip()
+        title = (
+            self.title_edit.text().strip()
+        )
 
         if not title:
 
@@ -597,20 +1151,32 @@ class TimetableDialog(QDialog):
 
         self.accept()
 
+    # =================================================
+    # 데이터
+    # =================================================
+
     def get_data(self):
 
         return {
-            "day": self.day_combo.currentText(),
-
-            "start_time": self.start_time_edit.time().toString(
-                "HH:mm"
+            "day": (
+                self.day_combo.currentText()
             ),
 
-            "end_time": self.end_time_edit.time().toString(
-                "HH:mm"
+            "start_time": (
+                self.start_time_edit.time().toString(
+                    "HH:mm"
+                )
             ),
 
-            "title": self.title_edit.text().strip()
+            "end_time": (
+                self.end_time_edit.time().toString(
+                    "HH:mm"
+                )
+            ),
+
+            "title": (
+                self.title_edit.text().strip()
+            )
         }
 
 
@@ -624,28 +1190,19 @@ class DesktopPlanner(QWidget):
 
         super().__init__()
 
-        # ---------------------------------------------
-        # 데이터베이스
-        # ---------------------------------------------
+        # =================================================
+        # Database
+        # =================================================
 
         self.db = Database()
 
-        # ---------------------------------------------
-        # 기존 JSON 데이터 → SQLite
-        # ---------------------------------------------
-
+        # 기존 JSON → SQLite
         self.migrate_json_data()
 
-        # ---------------------------------------------
-        # UI 생성
-        # ---------------------------------------------
-
+        # UI
         self.create_ui()
 
-        # ---------------------------------------------
         # 초기 상태
-        # ---------------------------------------------
-
         self.select_today()
 
         self.update_calendar_marks()
@@ -654,17 +1211,16 @@ class DesktopPlanner(QWidget):
 
         self.update_clock()
 
-        # ---------------------------------------------
         # 1초마다 갱신
-        # ---------------------------------------------
-
         self.timer = QTimer(self)
 
         self.timer.timeout.connect(
             self.update_everything
         )
 
-        self.timer.start(1000)
+        self.timer.start(
+            1000
+        )
 
     # =================================================
     # JSON → SQLite
@@ -682,9 +1238,9 @@ class DesktopPlanner(QWidget):
             data_manager.load_timetable()
         )
 
-        # ---------------------------------------------
-        # 일정 마이그레이션
-        # ---------------------------------------------
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
 
         if schedules:
 
@@ -715,12 +1271,13 @@ class DesktopPlanner(QWidget):
                         ),
                         category="etc",
                         priority=2,
-                        memo=""
+                        memo="",
+                        completed=0
                     )
 
-        # ---------------------------------------------
-        # 시간표 마이그레이션
-        # ---------------------------------------------
+        # -------------------------------------------------
+        # 시간표
+        # -------------------------------------------------
 
         if timetable:
 
@@ -762,28 +1319,33 @@ class DesktopPlanner(QWidget):
         )
 
         self.setMinimumSize(
-            750,
-            700
+            780,
+            720
         )
 
         self.resize(
-            850,
-            780
+            900,
+            800
         )
 
-        # 바탕화면 위젯 형태
         self.setWindowFlags(
             Qt.FramelessWindowHint |
             Qt.WindowStaysOnTopHint
         )
 
-        main_layout = QVBoxLayout(self)
+        main_layout = QVBoxLayout(
+            self
+        )
 
         main_layout.setContentsMargins(
             15,
             15,
             15,
             15
+        )
+
+        main_layout.setSpacing(
+            10
         )
 
         # =================================================
@@ -836,7 +1398,7 @@ class DesktopPlanner(QWidget):
         )
 
         # =================================================
-        # 탭
+        # Tabs
         # =================================================
 
         self.tabs = QTabWidget()
@@ -851,9 +1413,9 @@ class DesktopPlanner(QWidget):
             self.schedule_tab
         )
 
-        # ---------------------------------------------
+        # -------------------------------------------------
         # Calendar
-        # ---------------------------------------------
+        # -------------------------------------------------
 
         self.calendar = QCalendarWidget()
 
@@ -865,21 +1427,22 @@ class DesktopPlanner(QWidget):
             self.on_date_selected
         )
 
+        self.calendar.currentPageChanged.connect(
+            self.on_calendar_page_changed
+        )
+
         schedule_layout.addWidget(
             self.calendar,
             1
         )
 
-        # ---------------------------------------------
+        # -------------------------------------------------
         # 오른쪽 일정 영역
-        # ---------------------------------------------
+        # -------------------------------------------------
 
         schedule_right = QVBoxLayout()
 
-        # ---------------------------------------------
         # 검색
-        # ---------------------------------------------
-
         self.search_edit = QLineEdit()
 
         self.search_edit.setPlaceholderText(
@@ -894,10 +1457,7 @@ class DesktopPlanner(QWidget):
             self.search_edit
         )
 
-        # ---------------------------------------------
-        # 카테고리 필터
-        # ---------------------------------------------
-
+        # 카테고리
         self.category_filter = QComboBox()
 
         self.category_filter.addItem(
@@ -938,10 +1498,7 @@ class DesktopPlanner(QWidget):
             self.category_filter
         )
 
-        # ---------------------------------------------
         # 선택 날짜
-        # ---------------------------------------------
-
         self.selected_date_label = QLabel()
 
         self.selected_date_label.setObjectName(
@@ -952,27 +1509,27 @@ class DesktopPlanner(QWidget):
             self.selected_date_label
         )
 
-        # ---------------------------------------------
+        # -------------------------------------------------
         # 일정 목록
-        # ---------------------------------------------
+        # -------------------------------------------------
 
         self.schedule_list = QListWidget()
 
-        self.schedule_list.itemDoubleClicked.connect(
-            self.edit_schedule
-        )
-
         self.schedule_list.itemClicked.connect(
             self.show_schedule_detail
+        )
+
+        self.schedule_list.itemDoubleClicked.connect(
+            self.edit_schedule
         )
 
         schedule_right.addWidget(
             self.schedule_list
         )
 
-        # ---------------------------------------------
-        # 일정 상세 정보
-        # ---------------------------------------------
+        # -------------------------------------------------
+        # 상세 정보
+        # -------------------------------------------------
 
         self.detail_label = QLabel()
 
@@ -985,7 +1542,7 @@ class DesktopPlanner(QWidget):
         )
 
         self.detail_label.setMinimumHeight(
-            150
+            160
         )
 
         self.detail_label.setText(
@@ -996,9 +1553,9 @@ class DesktopPlanner(QWidget):
             self.detail_label
         )
 
-        # ---------------------------------------------
+        # -------------------------------------------------
         # 일정 버튼
-        # ---------------------------------------------
+        # -------------------------------------------------
 
         buttons = QHBoxLayout()
 
@@ -1140,9 +1697,9 @@ class DesktopPlanner(QWidget):
             self.timetable_table
         )
 
-        # ---------------------------------------------
+        # -------------------------------------------------
         # 시간표 버튼
-        # ---------------------------------------------
+        # -------------------------------------------------
 
         timetable_buttons = QHBoxLayout()
 
@@ -1236,6 +1793,19 @@ class DesktopPlanner(QWidget):
                 padding: 12px;
                 font-size: 16px;
                 font-weight: bold;
+            }
+
+            QGroupBox {
+                border: 1px solid #5f6368;
+                border-radius: 6px;
+                margin-top: 10px;
+                padding: 10px;
+            }
+
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 10px;
+                padding: 0 4px;
             }
 
             QTabWidget::pane {
@@ -1349,6 +1919,14 @@ class DesktopPlanner(QWidget):
             date_string
         )
 
+    def on_calendar_page_changed(
+        self,
+        year,
+        month
+    ):
+
+        self.update_calendar_marks()
+
     # =================================================
     # 일정 조회
     # =================================================
@@ -1397,16 +1975,12 @@ class DesktopPlanner(QWidget):
 
         for schedule in schedules:
 
-            # 완료 상태
-            if schedule["completed"]:
+            status = (
+                "☑"
+                if schedule["completed"]
+                else "☐"
+            )
 
-                status = "☑"
-
-            else:
-
-                status = "☐"
-
-            # 우선순위
             priority_text = {
                 1: "낮음",
                 2: "보통",
@@ -1416,8 +1990,7 @@ class DesktopPlanner(QWidget):
                 "보통"
             )
 
-            # 카테고리
-            category_text = {
+            category_icon = {
                 "study": "📚",
                 "work": "💼",
                 "personal": "👤",
@@ -1428,11 +2001,18 @@ class DesktopPlanner(QWidget):
                 "📌"
             )
 
+            recurring_icon = (
+                "🔁 "
+                if schedule["source"] == "recurring"
+                else ""
+            )
+
             text = (
                 f"{status} "
                 f"{schedule['start_time']} ~ "
                 f"{schedule['end_time']}   "
-                f"{category_text} "
+                f"{recurring_icon}"
+                f"{category_icon} "
                 f"{schedule['title']}   "
                 f"[{priority_text}]"
             )
@@ -1441,12 +2021,34 @@ class DesktopPlanner(QWidget):
                 text
             )
 
-            # SQLite의 일정 ID를
-            # QListWidgetItem 내부에 저장
-            item.setData(
-                Qt.UserRole,
-                schedule["id"]
-            )
+            # -------------------------------------------------
+            # 일반 일정
+            # -------------------------------------------------
+
+            if schedule["source"] == "schedule":
+
+                item.setData(
+                    Qt.UserRole,
+                    (
+                        "schedule",
+                        schedule["id"]
+                    )
+                )
+
+            # -------------------------------------------------
+            # 반복 일정
+            # -------------------------------------------------
+
+            else:
+
+                item.setData(
+                    Qt.UserRole,
+                    (
+                        "recurring",
+                        schedule["id"],
+                        schedule["occurrence_date"]
+                    )
+                )
 
             self.schedule_list.addItem(
                 item
@@ -1473,34 +2075,47 @@ class DesktopPlanner(QWidget):
 
         data = dialog.get_data()
 
-        # 새 일정 추가
-        # 반환값은 SQLite가 생성한 일정 ID
-        schedule_id = self.db.add_schedule(
-            title=data["title"],
-            date=data["date"],
-            start_time=data["start_time"],
-            end_time=data["end_time"],
-            category=data["category"],
-            priority=data["priority"],
-            memo=data["memo"]
-        )
+        # -------------------------------------------------
+        # 반복 일정
+        # -------------------------------------------------
 
-        # 사용자가 처음부터
-        # "완료된 일정"을 체크한 경우
-        if data["completed"]:
+        if data["is_recurring"]:
 
-            self.db.set_schedule_completed(
-                schedule_id,
-                1
+            self.db.add_recurring_schedule(
+                title=data["title"],
+                start_date=data["start_date"],
+                end_date=data["end_date"],
+                start_time=data["start_time"],
+                end_time=data["end_time"],
+                category=data["category"],
+                priority=data["priority"],
+                memo=data["memo"],
+                frequency=data["frequency"],
+                weekdays=data["weekdays"]
             )
 
-        # 캘린더 갱신
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
+
+        else:
+
+            self.db.add_schedule(
+                title=data["title"],
+                date=data["start_date"],
+                start_time=data["start_time"],
+                end_time=data["end_time"],
+                category=data["category"],
+                priority=data["priority"],
+                memo=data["memo"],
+                completed=data["completed"]
+            )
+
         self.update_calendar_marks()
 
-        # 새 일정이 추가된 날짜로 이동
         self.on_date_selected(
             QDate.fromString(
-                data["date"],
+                data["start_date"],
                 "yyyy-MM-dd"
             )
         )
@@ -1525,52 +2140,165 @@ class DesktopPlanner(QWidget):
 
             return
 
-        # 목록에 저장해둔 SQLite ID
-        schedule_id = item.data(
+        item_data = item.data(
             Qt.UserRole
         )
 
-        schedule = self.db.get_schedule(
-            schedule_id
-        )
-
-        if schedule is None:
+        if item_data is None:
             return
 
-        dialog = ScheduleDialog(
-            self,
-            schedule=schedule
-        )
+        source = item_data[0]
 
-        if dialog.exec() != QDialog.Accepted:
+        # =================================================
+        # 일반 일정
+        # =================================================
 
-            return
+        if source == "schedule":
 
-        data = dialog.get_data()
+            schedule_id = item_data[1]
 
-        self.db.update_schedule(
-            schedule_id=schedule_id,
-            title=data["title"],
-            date=data["date"],
-            start_time=data["start_time"],
-            end_time=data["end_time"],
-            category=data["category"],
-            priority=data["priority"],
-            memo=data["memo"],
-            completed=data["completed"]
-        )
-
-        self.update_calendar_marks()
-
-        self.on_date_selected(
-            QDate.fromString(
-                data["date"],
-                "yyyy-MM-dd"
+            schedule = (
+                self.db.get_schedule(
+                    schedule_id
+                )
             )
-        )
+
+            if schedule is None:
+                return
+
+            schedule["source"] = "schedule"
+
+            dialog = ScheduleDialog(
+                self,
+                schedule=schedule
+            )
+
+            if dialog.exec() != QDialog.Accepted:
+
+                return
+
+            data = dialog.get_data()
+
+            # 일반 → 반복
+            if data["is_recurring"]:
+
+                self.db.delete_schedule(
+                    schedule_id
+                )
+
+                self.db.add_recurring_schedule(
+                    title=data["title"],
+                    start_date=data["start_date"],
+                    end_date=data["end_date"],
+                    start_time=data["start_time"],
+                    end_time=data["end_time"],
+                    category=data["category"],
+                    priority=data["priority"],
+                    memo=data["memo"],
+                    frequency=data["frequency"],
+                    weekdays=data["weekdays"]
+                )
+
+            # 일반 → 일반
+            else:
+
+                self.db.update_schedule(
+                    schedule_id=schedule_id,
+                    title=data["title"],
+                    date=data["start_date"],
+                    start_time=data["start_time"],
+                    end_time=data["end_time"],
+                    category=data["category"],
+                    priority=data["priority"],
+                    memo=data["memo"],
+                    completed=data["completed"]
+                )
+
+            self.update_calendar_marks()
+
+            self.on_date_selected(
+                QDate.fromString(
+                    data["start_date"],
+                    "yyyy-MM-dd"
+                )
+            )
+
+        # =================================================
+        # 반복 일정
+        # =================================================
+
+        elif source == "recurring":
+
+            recurring_id = item_data[1]
+
+            recurring = (
+                self.db.get_recurring_schedule(
+                    recurring_id
+                )
+            )
+
+            if recurring is None:
+                return
+
+            recurring["source"] = "recurring"
+
+            dialog = ScheduleDialog(
+                self,
+                schedule=recurring
+            )
+
+            if dialog.exec() != QDialog.Accepted:
+
+                return
+
+            data = dialog.get_data()
+
+            # 반복 → 일반
+            if not data["is_recurring"]:
+
+                self.db.delete_recurring_schedule(
+                    recurring_id
+                )
+
+                self.db.add_schedule(
+                    title=data["title"],
+                    date=data["start_date"],
+                    start_time=data["start_time"],
+                    end_time=data["end_time"],
+                    category=data["category"],
+                    priority=data["priority"],
+                    memo=data["memo"],
+                    completed=data["completed"]
+                )
+
+            # 반복 → 반복
+            else:
+
+                self.db.update_recurring_schedule(
+                    recurring_id=recurring_id,
+                    title=data["title"],
+                    start_date=data["start_date"],
+                    end_date=data["end_date"],
+                    start_time=data["start_time"],
+                    end_time=data["end_time"],
+                    category=data["category"],
+                    priority=data["priority"],
+                    memo=data["memo"],
+                    frequency=data["frequency"],
+                    weekdays=data["weekdays"]
+                )
+
+            self.update_calendar_marks()
+
+            self.on_date_selected(
+                QDate.fromString(
+                    data["start_date"],
+                    "yyyy-MM-dd"
+                )
+            )
 
     # =================================================
-    # 일정 완료 / 미완료
+    # 완료 / 미완료
     # =================================================
 
     def toggle_schedule_completed(self):
@@ -1584,34 +2312,73 @@ class DesktopPlanner(QWidget):
             QMessageBox.information(
                 self,
                 "알림",
-                "완료 상태를 변경할 일정을 선택하세요."
+                "상태를 변경할 일정을 선택하세요."
             )
 
             return
 
-        schedule_id = item.data(
+        item_data = item.data(
             Qt.UserRole
         )
 
-        schedule = self.db.get_schedule(
-            schedule_id
-        )
+        source = item_data[0]
 
-        if schedule is None:
-            return
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
 
-        # 현재 상태가 1이면 0으로
-        # 현재 상태가 0이면 1로
-        new_status = (
-            0
-            if schedule["completed"]
-            else 1
-        )
+        if source == "schedule":
 
-        self.db.set_schedule_completed(
-            schedule_id,
-            new_status
-        )
+            schedule_id = item_data[1]
+
+            schedule = (
+                self.db.get_schedule(
+                    schedule_id
+                )
+            )
+
+            if schedule is None:
+                return
+
+            new_status = (
+                0
+                if schedule["completed"]
+                else 1
+            )
+
+            self.db.set_schedule_completed(
+                schedule_id,
+                new_status
+            )
+
+        # -------------------------------------------------
+        # 반복 일정
+        # -------------------------------------------------
+
+        else:
+
+            recurring_id = item_data[1]
+
+            occurrence_date = item_data[2]
+
+            current_status = (
+                self.db.get_recurring_completed(
+                    recurring_id,
+                    occurrence_date
+                )
+            )
+
+            new_status = (
+                0
+                if current_status
+                else 1
+            )
+
+            self.db.set_recurring_completed(
+                recurring_id,
+                occurrence_date,
+                new_status
+            )
 
         self.refresh_schedule_list()
 
@@ -1624,16 +2391,71 @@ class DesktopPlanner(QWidget):
         item
     ):
 
-        schedule_id = item.data(
+        item_data = item.data(
             Qt.UserRole
         )
 
-        schedule = self.db.get_schedule(
-            schedule_id
-        )
-
-        if schedule is None:
+        if item_data is None:
             return
+
+        source = item_data[0]
+
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
+
+        if source == "schedule":
+
+            schedule = (
+                self.db.get_schedule(
+                    item_data[1]
+                )
+            )
+
+            if schedule is None:
+                return
+
+            recurring_text = (
+                "일반 일정"
+            )
+
+        # -------------------------------------------------
+        # 반복 일정
+        # -------------------------------------------------
+
+        else:
+
+            schedule = (
+                self.db.get_recurring_schedule(
+                    item_data[1]
+                )
+            )
+
+            if schedule is None:
+                return
+
+            occurrence_date = (
+                item_data[2]
+            )
+
+            schedule["completed"] = (
+                self.db.get_recurring_completed(
+                    schedule["id"],
+                    occurrence_date
+                )
+            )
+
+            schedule["date"] = (
+                occurrence_date
+            )
+
+            schedule["start_time"] = (
+                schedule["start_time"]
+            )
+
+            recurring_text = (
+                "🔁 반복 일정"
+            )
 
         category_text = {
             "study": "📚 공부",
@@ -1661,14 +2483,56 @@ class DesktopPlanner(QWidget):
             else "☐ 미완료"
         )
 
-        memo = schedule["memo"]
+        memo = (
+            schedule["memo"]
+            if schedule["memo"]
+            else "메모 없음"
+        )
 
-        if not memo:
+        # -------------------------------------------------
+        # 반복 일정 상세
+        # -------------------------------------------------
 
-            memo = "메모 없음"
+        if source == "recurring":
 
-        detail = f"""
+            frequency_text = (
+                "매일"
+                if schedule["frequency"] == "daily"
+                else "매주"
+            )
+
+            detail = f"""
 <b>{schedule["title"]}</b>
+
+{recurring_text}
+
+📅 발생 날짜
+{schedule["date"]}
+
+⏰ {schedule["start_time"]} ~ {schedule["end_time"]}
+
+🔁 {frequency_text}
+
+{category_text}
+
+우선순위: {priority_text}
+
+상태: {status_text}
+
+📝 메모
+{memo}
+"""
+
+        # -------------------------------------------------
+        # 일반 일정 상세
+        # -------------------------------------------------
+
+        else:
+
+            detail = f"""
+<b>{schedule["title"]}</b>
+
+{recurring_text}
 
 📅 {schedule["date"]}
 
@@ -1708,58 +2572,120 @@ class DesktopPlanner(QWidget):
 
             return
 
-        schedule_id = item.data(
+        item_data = item.data(
             Qt.UserRole
         )
 
-        schedule = self.db.get_schedule(
-            schedule_id
-        )
+        source = item_data[0]
 
-        if schedule is None:
-            return
+        # -------------------------------------------------
+        # 일반 일정
+        # -------------------------------------------------
+
+        if source == "schedule":
+
+            schedule_id = item_data[1]
+
+            schedule = (
+                self.db.get_schedule(
+                    schedule_id
+                )
+            )
+
+            if schedule is None:
+                return
+
+            question = (
+                f'"{schedule["title"]}" '
+                "일정을 삭제하시겠습니까?"
+            )
+
+        # -------------------------------------------------
+        # 반복 일정
+        # -------------------------------------------------
+
+        else:
+
+            recurring_id = item_data[1]
+
+            schedule = (
+                self.db.get_recurring_schedule(
+                    recurring_id
+                )
+            )
+
+            if schedule is None:
+                return
+
+            question = (
+                f'"{schedule["title"]}" '
+                "반복 규칙 전체를 삭제하시겠습니까?"
+            )
 
         answer = QMessageBox.question(
             self,
             "일정 삭제",
-            f'"{schedule["title"]}" 일정을 삭제하시겠습니까?'
+            question
         )
 
         if answer != QMessageBox.Yes:
 
             return
 
-        self.db.delete_schedule(
-            schedule_id
-        )
+        # 일반 일정 삭제
+        if source == "schedule":
+
+            self.db.delete_schedule(
+                schedule_id
+            )
+
+            refresh_date = (
+                schedule["date"]
+            )
+
+        # 반복 일정 삭제
+        else:
+
+            self.db.delete_recurring_schedule(
+                recurring_id
+            )
+
+            refresh_date = (
+                self.current_date_string
+            )
 
         self.update_calendar_marks()
 
         self.load_schedules_for_date(
-            schedule["date"]
+            refresh_date
         )
 
     # =================================================
-    # 캘린더 일정 표시
+    # Calendar 일정 표시
     # =================================================
 
     def update_calendar_marks(self):
 
-        schedules = (
-            self.db.get_all_schedules()
+        year = self.calendar.yearShown()
+
+        month = self.calendar.monthShown()
+
+        dates = (
+            self.db.get_schedule_dates_for_month(
+                year,
+                month
+            )
         )
 
-        dates = set(
-            item["date"]
-            for item in schedules
-        )
-
-        # 현재 표시 중인 달의 날짜 서식 초기화
-        for day in range(1, 32):
+        # 현재 달의 표시 초기화
+        for day in range(
+            1,
+            32
+        ):
 
             date = QDate(
-                self.calendar.yearShown(),
-                self.calendar.monthShown(),
+                year,
+                month,
                 day
             )
 
@@ -1770,7 +2696,7 @@ class DesktopPlanner(QWidget):
                     QTextCharFormat()
                 )
 
-        # 일정이 있는 날짜 스타일
+        # 일정이 있는 날짜의 스타일
         format_with_schedule = (
             QTextCharFormat()
         )
@@ -1843,7 +2769,7 @@ class DesktopPlanner(QWidget):
 
             status = ""
 
-            # 현재 요일인지 확인
+            # 현재 요일 확인
             if item["day"] == current_day:
 
                 try:
@@ -1872,7 +2798,6 @@ class DesktopPlanner(QWidget):
                         microsecond=0
                     )
 
-                    # 현재 시간이 수업 시간 안에 있는가?
                     if (
                         start_dt
                         <= now
@@ -1902,8 +2827,10 @@ class DesktopPlanner(QWidget):
                 values
             ):
 
-                table_item = QTableWidgetItem(
-                    value
+                table_item = (
+                    QTableWidgetItem(
+                        value
+                    )
                 )
 
                 self.timetable_table.setItem(
@@ -1912,7 +2839,7 @@ class DesktopPlanner(QWidget):
                     table_item
                 )
 
-            # 현재 진행 중인 시간표 강조
+            # 현재 수업 강조
             if status:
 
                 for column in range(4):
@@ -2010,9 +2937,11 @@ class DesktopPlanner(QWidget):
             if item["id"] == timetable_id:
 
                 timetable = item
+
                 break
 
         if timetable is None:
+
             return
 
         dialog = TimetableDialog(
@@ -2074,9 +3003,11 @@ class DesktopPlanner(QWidget):
             if item["id"] == timetable_id:
 
                 timetable = item
+
                 break
 
         if timetable is None:
+
             return
 
         answer = QMessageBox.question(
@@ -2129,7 +3060,10 @@ class DesktopPlanner(QWidget):
     # 위젯 이동
     # =================================================
 
-    def mousePressEvent(self, event):
+    def mousePressEvent(
+        self,
+        event
+    ):
 
         if event.button() == Qt.LeftButton:
 
@@ -2140,7 +3074,10 @@ class DesktopPlanner(QWidget):
 
             event.accept()
 
-    def mouseMoveEvent(self, event):
+    def mouseMoveEvent(
+        self,
+        event
+    ):
 
         if (
             event.buttons()
@@ -2155,10 +3092,13 @@ class DesktopPlanner(QWidget):
             event.accept()
 
     # =================================================
-    # 프로그램 종료
+    # 종료
     # =================================================
 
-    def closeEvent(self, event):
+    def closeEvent(
+        self,
+        event
+    ):
 
         self.db.close()
 
